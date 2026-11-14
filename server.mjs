@@ -8,7 +8,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {clinicalSafetyReport, aiConfigured, generateAiSummary} from './ai.mjs';
 
 const ROOT=path.dirname(fileURLToPath(import.meta.url));
-const DBPATH=process.env.MEDX_DB_PATH||path.join(ROOT,'data','medx.sqlite');
+const DBPATH=process.env.MEDX_DB_PATH||(process.env.VERCEL?'/tmp/medx.sqlite':path.join(ROOT,'data','medx.sqlite'));
 fs.mkdirSync(path.dirname(DBPATH),{recursive:true});
 const db=new DatabaseSync(DBPATH);
 db.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 3000;');
@@ -202,5 +202,5 @@ async function api(req,res,url){const u=actorOf(req),m=req.method,p=url.pathname
  bad(404,'API topilmadi');
 }
 const server=http.createServer(async(req,res)=>{try{const url=new URL(req.url,'http://localhost');if(url.pathname.startsWith('/api/'))await api(req,res,url);else sendStatic(req,res,url.pathname)}catch(err){if(!res.headersSent){const status=Number.isInteger(err.code)?err.code:500;if(status===500)console.error('[MedX]',err);output(res,status,{error:status===500?'Server xatosi':err.message})}else res.end()}});
-if(process.env.NODE_ENV!=='test'){const port=Number(process.env.PORT||3000);server.listen(port,process.env.HOST||'127.0.0.1',()=>console.log(`MedX ready at http://localhost:${port}`))}
+if(process.env.NODE_ENV!=='test'){const port=Number(process.env.PORT||3000);server.listen(port,process.env.HOST||(process.env.VERCEL?'0.0.0.0':'127.0.0.1'),()=>console.log(`MedX ready at http://localhost:${port}`))}
 export {server,db};
