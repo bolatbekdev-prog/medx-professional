@@ -1,5 +1,8 @@
 # MedX Professional v2.0
 
+**Vercel deployment (2026-11-14):** Production API endi Vercel **private Blob** ichida AES-256-GCM bilan shifrlangan SQLite snapshotini doimiy saqlaydi. Har bir so‘rovda umumiy versiya o‘qiladi, har bir yozishda ETag compare-and-swap ishlatiladi. Batafsil: [DURABLE_STORAGE.md](./DURABLE_STORAGE.md). Oldingi `/tmp` ma’lumotlari avtomatik ko‘chirilmaydi. Bu kichik yuklama uchun vaqtinchalik adapter; ko‘p klinikali production uchun PostgreSQL va qo‘shimcha xavfsizlik auditi tavsiya etiladi.
+
+
 MedX — shifokor, bemor, laboratoriya, dorixona va administrator uchun **bitta serverga ulangan** tibbiy ma'lumot va retsept ish jarayoni. 2026-11-14 videodagi dizayn bo‘yicha noldan qayta qurilgan: asl Vercel URL va source kodga tegilmagan.
 
 **Tibbiy mas'uliyat:** ushbu dasturda amaliy biznes ish oqimlari ishlaydi, lekin haqiqiy bemor ma'lumotlari va klinik muhitda foydalanish uchun mustaqil xavfsizlik, mahalliy qonunchilik, laboratoriya/klinika ruxsatlari, mutaxassislar verifikatsiyasi hamda klinik validatsiya shart. Bu yerda tibbiy sertifikat yoki muvofiqlik da'vo qilinmaydi.
@@ -59,7 +62,7 @@ Avtomatlashtirilgan integratsion tekshiruvlar login, rollar, ma'lumotlar maxfiyl
 docker compose up --build -d
 ```
 
-Loyiha `127.0.0.1:3000` da ishlaydi. HTTPS/Nginx/Caddy orqali ochish tavsiya etiladi. Node + SQLite bir instansiyali hostda ishlaydi; Vercel Serverless uchun persistent DB kerak va bu konfiguratsiya u yerga shunchaki ko‘chirib bo‘lmaydi. `MEDX_ADMIN_PASSWORD` faqat birinchi bo‘sh bazani yaratishda ishlatiladi.
+Loyiha `127.0.0.1:3000` da ishlaydi. HTTPS/Nginx/Caddy orqali ochish tavsiya etiladi. Node + SQLite bir instansiyali hostda ishlaydi. Vercel uchun maxsus shifrlangan private Blob adapter hozir ishlatilmoqda; ishlab chiqarish miqyosida PostgreSQL'ga o'tish tavsiya etiladi. `MEDX_ADMIN_PASSWORD` faqat birinchi bo‘sh bazani yaratishda ishlatiladi.
 
 ## 6. Klinik production oldidan qilinishi shart
 
