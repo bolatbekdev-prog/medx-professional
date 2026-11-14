@@ -1,4 +1,4 @@
-import {get,put} from '@vercel/blob';
+import {get,put,head} from '@vercel/blob';
 import {serve,restoreDatabase,snapshotDatabase} from '../server-legacy.mjs';
 import {createDurableHandler} from '../durable-store.mjs';
 
@@ -10,7 +10,10 @@ const store={
     if(result.statusCode!==200||!result.stream)throw new Error('Unexpected storage read response');
     const chunks=[];
     for await(const part of result.stream)chunks.push(Buffer.from(part));
-    return {bytes:Buffer.concat(chunks),etag:result.blob.etag};
+    const metadata=await head(PATH);
+    if(!metadata?.etag)throw new Error('Missing authoritative Blob ETag');
+    if (metadata.etag!==result.blob.etag) console.warn('[MedX persistence] Blob GET ETag differs from HEAD ETag');
+    return {bytes:Buffer.concat(chunks),etag:metadata.etag};
   },
   async write(bytes,etag){
     try{
