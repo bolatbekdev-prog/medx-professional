@@ -10,7 +10,7 @@ import {clinicalSafetyReport, aiConfigured, generateAiSummary} from './ai.mjs';
 const ROOT=path.dirname(fileURLToPath(import.meta.url));
 const DBPATH=process.env.MEDX_DB_PATH||(process.env.VERCEL?'/tmp/medx.sqlite':path.join(ROOT,'data','medx.sqlite'));
 fs.mkdirSync(path.dirname(DBPATH),{recursive:true});
-const db=new DatabaseSync(DBPATH);
+let db=new DatabaseSync(DBPATH);
 db.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 3000;');
 const now=()=>new Date().toISOString();
 const id=()=>crypto.randomUUID();
@@ -54,6 +54,7 @@ function seed(){if(get('SELECT COUNT(*) n FROM users').n||process.env.MEDX_SEED_
  }
  const meds=[['Amoxicillin 500mg','Antibiotik',150,20,25000,'2027-03-20','PharmaCorp'],['Ciprofloxacin 250mg','Antibiotik',30,30,35000,'2027-02-10','MedSupply'],['Azithromycin 500mg','Antibiotik',200,40,45000,'2027-12-20','BioMed'],['Doksisiklin 100mg','Antibiotik',25,30,28000,'2027-01-10','HealthMeds'],['Levofloxacin 500mg','Antibiotik',80,40,52000,'2027-05-25','MedSupply']];for(const m of meds)run('INSERT INTO inventory VALUES(?,?,?,?,?,?,?,?,?)',id(),...m,now());
 }
+function initializeDatabase() {
 migrate();
 if (!all('PRAGMA table_info(reminders)').some(x=>x.name==='skipped_at')) db.exec('ALTER TABLE reminders ADD COLUMN skipped_at TEXT');
 // Production first-run setup: create the administrator from a private deployment secret.
@@ -65,6 +66,8 @@ if (!get('SELECT COUNT(*) n FROM users').n && process.env.MEDX_ADMIN_EMAIL && pr
   run('INSERT INTO users VALUES (?,?,?,?,?,?,?)',id(),'MedX Administrator',email,passhash(process.env.MEDX_ADMIN_PASSWORD),'admin',null,now());
 }
 seed();
+}
+initializeDatabase();
 class HttpError extends Error{constructor(code,message){super(message);this.code=code}}
 const bad=(s,m)=>{throw new HttpError(s,m)};
 const must=(c,s,m)=>{if(!c)bad(s,m)};
@@ -201,6 +204,31 @@ async function api(req,res,url){const u=actorOf(req),m=req.method,p=url.pathname
  if(p==='/api/audit'&&m==='GET'){auth(u,['admin']);return output(res,200,{audit:all('SELECT a.*,u.name actor_name FROM audit a LEFT JOIN users u ON u.id=a.actor_id ORDER BY a.created_at DESC LIMIT 150')})}
  bad(404,'API topilmadi');
 }
-const server=http.createServer(async(req,res)=>{try{const url=new URL(req.url,'http://localhost');if(url.pathname.startsWith('/api/'))await api(req,res,url);else sendStatic(req,res,url.pathname)}catch(err){if(!res.headersSent){const status=Number.isInteger(err.code)?err.code:500;if(status===500)console.error('[MedX]',err);output(res,status,{error:status===500?'Server xatosi':err.message})}else res.end()}});
-if(process.env.NODE_ENV!=='test'){const port=Number(process.env.PORT||3000);server.listen(port,process.env.HOST||(process.env.VERCEL?'0.0.0.0':'127.0.0.1'),()=>console.log(`MedX ready at http://localhost:${port}`))}
+export const serve=async(req,res)=>{try{const url=new URL(req.url,'http://localhost');if(url.pathname.startsWith('/api/'))await api(req,res,url);else sendStatic(req,res,url.pathname)}catch(err){if(!res.headersSent){const status=Number.isInteger(err.code)?err.code:500;if(status===500)console.error('[MedX]',err);output(res,status,{error:status===500?'Server xatosi':err.message})}else res.end()}};
+const server=http.createServer(serve);
+if(process.env.NODE_ENV!=='test'&&!process.env.VERCEL){const port=Number(process.env.PORT||3000);server.listen(port,process.env.HOST||(process.env.VERCEL?'0.0.0.0':'127.0.0.1'),()=>console.log(`MedX ready at http://localhost:${port}`))}
+
+/**
+ * Restore the exact encrypted-backed SQLite snapshot for this API request.
+ * Used only server-side by the durable store adapter.
+ */
+export function restoreDatabase(bytes) {
+  db.close();
+  for (const suffix of ['', '-wal', '-shm']) fs.rmSync(DBPATH+suffix,{force:true});
+  if (bytes) {
+    const payload=Buffer.from(bytes);
+    if (!payload.subarray(0,16).toString('utf8').startsWith('SQLite format 3')) throw Error('Invalid SQLite snapshot');
+    fs.writeFileSync(DBPATH,payload,{mode:0o600});
+  }
+  db=new DatabaseSync(DBPATH);
+  db.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 3000;');
+  initializeDatabase();
+}
+export function snapshotDatabase() {
+  db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+  const image=fs.readFileSync(DBPATH);
+  if (!image.subarray(0,16).toString('utf8').startsWith('SQLite format 3')) throw Error('SQLite checkpoint failed');
+  return image;
+}
+
 export {server,db};
