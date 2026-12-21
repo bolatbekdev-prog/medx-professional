@@ -193,10 +193,13 @@ async function api(req,res,url){const u=actorOf(req),m=req.method,p=url.pathname
    must(['doctor','lab','pharmacy','admin'].includes(role),400,'Noto‘g‘ri professional rol');
    must(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)&&name.length>=2,400,'Email yoki ism noto‘g‘ri');
    must(!get('SELECT 1 FROM users WHERE email=?',email),409,'Bu email allaqachon ishlatilmoqda');
-   const password=crypto.randomBytes(20).toString('base64url')+'!1',uid=id();
+   const customPass=String(b.password||'').trim();
+   if(customPass)must(customPass.length>=6&&customPass.length<=128,400,'Parol kamida 6 ta belgidan iborat bo‘lsin');
+   const password=customPass||('MedX'+crypto.randomBytes(6).toString('hex'));
+   const uid=id();
    run('INSERT INTO users VALUES (?,?,?,?,?,?,?)',uid,name,email,passhash(password),role,null,now());
    audit(u,'create_professional','user',uid);
-   return output(res,201,{id:uid,email,role,temporary_password:password,warning:'Vaqtinchalik parolni faqat xavfsiz kanal orqali yuboring va birinchi kirishda almashtiring.'});
+   return output(res,201,{id:uid,email,role,temporary_password:password,custom_password:Boolean(customPass),warning:customPass?'Siz belgilagan parol saqlandi. Uni mutaxassisga yetkazing.':'Vaqtinchalik parolni faqat xavfsiz kanal orqali yuboring va birinchi kirishda almashtiring.'});
  }
  if(p==='/api/account/password'&&m==='POST'){
    const b=await body(req),old=String(b.current_password||''),next=String(b.new_password||'');

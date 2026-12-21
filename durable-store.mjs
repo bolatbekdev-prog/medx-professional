@@ -74,8 +74,12 @@ export function createDurableHandler({store,secret,restore,snapshot,serve,onErro
         if ((!stored||mutation)&&result.status<400) {
           const data=encryptSnapshot(snapshot(),secret);
           try{await store.write(data,stored?.etag||null)}catch(err){
-            if(err.code==='MEDX_CONFLICT'||err.name==='BlobPreconditionFailedError'||err.name==='BlobAlreadyExistsError'){
-              if(i<maxAttempts-1)continue;
+            const msg=String(err?.message||'');
+            if(err.code==='MEDX_CONFLICT'||['BlobPreconditionFailedError','BlobAlreadyExistsError'].includes(err?.name)||/precondition failed|etag mismatch|already exists/i.test(msg)){
+              if(i<maxAttempts-1){
+                await new Promise(r=>setTimeout(r,80*(i+1)+Math.floor(Math.random()*60)));
+                continue;
+              }
               sendFailure(res,409,'Ma’lumot bir vaqtda yangilandi. Qayta urinib ko‘ring.');return;
             }
             throw err;
