@@ -391,11 +391,9 @@ html.theme-dark .role-card .emblem, html.theme-dark .feature-icon { color: var(-
 .role-card[data-role="patient"] .emblem { background: rgba(16, 185, 129, 0.12); color: #059669; }
 .role-card[data-role="lab"] .emblem { background: rgba(99, 102, 241, 0.12); color: #4f46e5; }
 .role-card[data-role="pharmacy"] .emblem { background: rgba(245, 158, 11, 0.13); color: #d97706; }
-.role-card[data-role="admin"] .emblem { background: rgba(239, 68, 68, 0.12); color: #dc2626; }
 html.theme-dark .role-card[data-role="patient"] .emblem { color: #34d399; }
 html.theme-dark .role-card[data-role="lab"] .emblem { color: #818cf8; }
 html.theme-dark .role-card[data-role="pharmacy"] .emblem { color: #fbbf24; }
-html.theme-dark .role-card[data-role="admin"] .emblem { color: #f87171; }
 .role-card strong { display: block; font-size: 14px; font-weight: 700; color: var(--text); letter-spacing: -0.2px; }
 .role-card span.desc { display: block; color: var(--muted); font-size: 12px; line-height: 1.45; }
 .role-card .role-go {
