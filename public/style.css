@@ -352,10 +352,10 @@ html.theme-dark .hero h1 {
 
 .role-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
   margin: 0 auto;
-  max-width: 1040px;
+  max-width: 960px;
 }
 .role-card {
   position: relative;
@@ -914,7 +914,7 @@ html.theme-dark .ai-result h3 { color: var(--accent); }
 .tg-bottom-nav { display: none; }
 
 @media (max-width: 1080px) {
-  .role-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .role-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sidebar { width: 216px; flex-basis: 216px; }
   .content { padding: 24px 20px 55px; }
   .stats-row { grid-template-columns: repeat(2, 1fr); }
@@ -935,7 +935,6 @@ html.theme-dark .ai-result h3 { color: var(--accent); }
   .hero { padding: 26px 14px 20px; }
   .hero h1 { font-size: 31px; }
   .role-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .role-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .content { padding: calc(16px + var(--tg-safe-top)) 14px calc(88px + var(--tg-safe-bottom)); width: 100%; }
   .content-header h1 { font-size: 21px; }
   .content-header { align-items: center; }
