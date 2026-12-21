@@ -14,3 +14,48 @@
 .ai-result h3 {display:flex;gap:8px;align-items:center;color:#145882;margin:0 0 12px}
 .ai-body {white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.8;color:#1d3b55}
 @media (max-width: 860px) {.ai-layout{grid-template-columns:1fr}}
+
+/* Telegram Mini App enhancements — responsive, native feel with safe areas */
+:root{--tg-safe-top:env(safe-area-inset-top,0px);--tg-safe-bottom:env(safe-area-inset-bottom,0px);--tg-viewport-stable-height:100dvh}
+.tg-hello{display:inline-flex;align-items:center;gap:8px;padding:6px 13px;margin:0 auto 14px;border-radius:999px;background:#e8f7fd;border:1px solid #c2e7f6;color:#0b6f99;font-size:12px;font-weight:500}
+.tg-dot{width:7px;height:7px;border-radius:50%;background:#198b53;box-shadow:0 0 0 3px #198b5324}
+.tg-qr-hero{margin:0 0 14px}
+.tg-qr-hero .btn{min-height:44px;font-size:14px;border-radius:10px;background:linear-gradient(135deg,#149fce,#087fb3);box-shadow:0 6px 18px #149fce30}
+.tg-bottom-nav{display:none}
+html.tg-app body{-webkit-tap-highlight-color:transparent;overscroll-behavior-y:contain;padding-top:var(--tg-safe-top)}
+html.tg-app .landing,html.tg-app .auth-shell,html.tg-app .app-shell{min-height:var(--tg-viewport-stable-height)}
+html.tg-app .btn{min-height:38px;border-radius:8px}
+html.tg-app .btn.small{min-height:32px;border-radius:7px}
+html.tg-app .field,html.tg-app .select{height:40px;border-radius:8px;font-size:16px}
+html.tg-app .textarea{border-radius:8px;font-size:16px}
+@media(max-width:740px){
+  .tg-bottom-nav{position:fixed;left:0;right:0;bottom:0;z-index:18;display:flex;align-items:stretch;justify-content:space-around;gap:2px;padding:6px 8px calc(6px + var(--tg-safe-bottom));background:rgba(255,255,255,.94);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid #dce5ed;box-shadow:0 -4px 20px #1531470e}
+  .tg-bottom-nav button{flex:1;min-width:0;border:0;background:transparent;color:#627384;border-radius:10px;padding:6px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:10px;font-weight:600;transition:background .15s,color .15s,transform .12s}
+  .tg-bottom-nav button:active{transform:scale(.96)}
+  .tg-bottom-nav button.active{color:#087fb3;background:#e8f7fd}
+  .tg-bottom-nav .bn-ic{display:flex;align-items:center;justify-content:center;line-height:1}
+  .tg-bottom-nav .bn-lbl{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .content{padding-bottom:calc(82px + var(--tg-safe-bottom))}
+  #toast-area{bottom:calc(78px + var(--tg-safe-bottom));left:14px;right:14px;align-items:center}
+  .toast{width:100%;max-width:none;text-align:center}
+  .modal-shade{align-items:flex-end;padding:0}
+  .modal{max-width:none;width:100%;max-height:92dvh;border-radius:18px 18px 0 0;padding:20px 18px calc(22px + var(--tg-safe-bottom));animation:tgSheetUp .22s ease-out}
+}
+@keyframes tgSheetUp{from{transform:translateY(28px);opacity:.7}to{transform:translateY(0);opacity:1}}
+/* Respect Telegram dark theme cleanly */
+html.tg-app.tg-dark body{background:#0e161f;color:#e7eef5}
+html.tg-app.tg-dark .landing{background:#0e161f;color:#e7eef5}
+html.tg-app.tg-dark .auth-shell{background:#0e161f}
+html.tg-app.tg-dark .card,html.tg-app.tg-dark .auth-card,html.tg-app.tg-dark .role-card,html.tg-app.tg-dark .action-tile,html.tg-app.tg-dark .list-record,html.tg-app.tg-dark .modal,html.tg-app.tg-dark .sidebar{background:#16222f;border-color:#263749;color:#e7eef5}
+html.tg-app.tg-dark .brand,html.tg-app.tg-dark .identity strong,html.tg-app.tg-dark .nav button,html.tg-app.tg-dark .list-record strong,html.tg-app.tg-dark .content-header h1,html.tg-app.tg-dark .section h2{color:#eef4fa}
+html.tg-app.tg-dark .field,html.tg-app.tg-dark .select,html.tg-app.tg-dark .textarea{background:#0f1923;border-color:#2c4054;color:#eef4fa}
+html.tg-app.tg-dark .btn.secondary,html.tg-app.tg-dark .btn.outline{background:#1c2b3b;border-color:#2f455b;color:#dce8f3}
+html.tg-app.tg-dark .nav button.active{background:#1c3b50;color:#7fd4f5}
+html.tg-app.tg-dark .identity{background:#111c27;border-color:#263749;color:#b7c6d5}
+html.tg-app.tg-dark .muted,html.tg-app.tg-dark .hint,html.tg-app.tg-dark .content-header p,html.tg-app.tg-dark .section .sub{color:#91a4b6}
+html.tg-app.tg-dark .grid-table thead{background:#1c2a39;color:#bfd0e0}
+html.tg-app.tg-dark .grid-table td{border-top-color:#243547;color:#d2dfeb}
+html.tg-app.tg-dark .tg-bottom-nav{background:rgba(20,31,43,.95);border-top-color:#263749}
+html.tg-app.tg-dark .tg-bottom-nav button{color:#8fa3b6}
+html.tg-app.tg-dark .tg-bottom-nav button.active{background:#17354a;color:#5cc8f2}
+html.tg-app.tg-dark .tg-hello{background:#132f42;border-color:#1f4f6d;color:#8ad8f7}
