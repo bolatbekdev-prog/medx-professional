@@ -19,17 +19,23 @@ function applySafeAreas() {
   }
 }
 
+function hasManualTheme() {
+  try {
+    const s = localStorage.getItem('medx_theme');
+    return s === 'dark' || s === 'light';
+  } catch {
+    return false;
+  }
+}
+
 export function initTelegram(onBack) {
   if (!tg) return { isTelegram: false, user: null, platform: 'web' };
   backHandler = onBack;
 
   if (isTelegram) {
     document.documentElement.classList.add('tg-app');
-    if (tg.colorScheme === 'dark') {
-      document.documentElement.classList.add('tg-dark');
-    } else {
-      document.documentElement.classList.remove('tg-dark');
-    }
+    const isDark = hasManualTheme() ? localStorage.getItem('medx_theme') === 'dark' : tg.colorScheme === 'dark';
+    document.documentElement.classList.toggle('tg-dark', isDark);
   }
 
   try {
@@ -39,15 +45,10 @@ export function initTelegram(onBack) {
       if (typeof tg.disableVerticalSwipes === 'function') {
         tg.disableVerticalSwipes();
       }
-      if (typeof tg.setHeaderColor === 'function') {
-        tg.setHeaderColor(tg.colorScheme === 'dark' ? '#131d27' : '#ffffff');
-      }
-      if (typeof tg.setBackgroundColor === 'function') {
-        tg.setBackgroundColor(tg.colorScheme === 'dark' ? '#0e161f' : '#f3f6fc');
-      }
-      if (typeof tg.setBottomBarColor === 'function') {
-        tg.setBottomBarColor(tg.colorScheme === 'dark' ? '#131d27' : '#ffffff');
-      }
+      const isDark = document.documentElement.classList.contains('theme-dark') || (!hasManualTheme() && tg.colorScheme === 'dark');
+      tg.setHeaderColor?.(isDark ? '#080d14' : '#f6f8fb');
+      tg.setBackgroundColor?.(isDark ? '#080d14' : '#f6f8fb');
+      tg.setBottomBarColor?.(isDark ? '#0f1723' : '#ffffff');
     }
   } catch {
     // Ignore unsupported methods on older Telegram clients.
@@ -59,12 +60,14 @@ export function initTelegram(onBack) {
     tg.onEvent?.('safeAreaChanged', applySafeAreas);
     tg.onEvent?.('contentSafeAreaChanged', applySafeAreas);
     tg.onEvent?.('themeChanged', () => {
+      if (hasManualTheme()) return;
       const dark = tg.colorScheme === 'dark';
+      document.documentElement.classList.toggle('theme-dark', dark);
       document.documentElement.classList.toggle('tg-dark', dark);
       try {
-        tg.setHeaderColor?.(dark ? '#131d27' : '#ffffff');
-        tg.setBackgroundColor?.(dark ? '#0e161f' : '#f3f6fc');
-        tg.setBottomBarColor?.(dark ? '#131d27' : '#ffffff');
+        tg.setHeaderColor?.(dark ? '#080d14' : '#f6f8fb');
+        tg.setBackgroundColor?.(dark ? '#080d14' : '#f6f8fb');
+        tg.setBottomBarColor?.(dark ? '#0f1723' : '#ffffff');
       } catch {}
     });
     if (tg.BackButton && backHandler) {
