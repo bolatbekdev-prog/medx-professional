@@ -34,11 +34,13 @@ function migrate(){
  CREATE TABLE IF NOT EXISTS reminders(id TEXT PRIMARY KEY,prescription_id TEXT NOT NULL REFERENCES prescriptions(id),patient_id TEXT NOT NULL REFERENCES patients(id),scheduled_at TEXT NOT NULL,taken_at TEXT);
  CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),expires_at TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS audit(id TEXT PRIMARY KEY,actor_id TEXT REFERENCES users(id),action TEXT NOT NULL,resource TEXT NOT NULL,resource_id TEXT,created_at TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS bot_users(chat_id TEXT PRIMARY KEY,first_name TEXT DEFAULT '',last_name TEXT DEFAULT '',username TEXT DEFAULT '',language_code TEXT DEFAULT '',first_seen_at TEXT NOT NULL,last_seen_at TEXT NOT NULL,starts_count INTEGER NOT NULL DEFAULT 1);
  CREATE INDEX IF NOT EXISTS idx_patients_doctor ON patients(doctor_id);
  CREATE INDEX IF NOT EXISTS idx_labs_patient ON lab_tests(patient_id);
  CREATE INDEX IF NOT EXISTS idx_rx_patient ON prescriptions(patient_id);
  CREATE INDEX IF NOT EXISTS idx_reminders_patient ON reminders(patient_id);
- CREATE INDEX IF NOT EXISTS idx_audit_date ON audit(created_at);`);
+ CREATE INDEX IF NOT EXISTS idx_audit_date ON audit(created_at);
+ CREATE INDEX IF NOT EXISTS idx_bot_users_seen ON bot_users(last_seen_at);`);
 }
 function addUser(email,name,role){const uid=id();run('INSERT INTO users VALUES (?,?,?,?,?,?,?)',uid,name,email,passhash('MedXdemo2026!'),role,null,now());return uid}
 function audit(user,action,resource,resourceId=''){run('INSERT INTO audit VALUES(?,?,?,?,?,?)',id(),user?.id||null,action,resource,resourceId,now())}
@@ -102,7 +104,142 @@ function sendStatic(req,res,pathname){
  const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.json':'application/json'}[path.extname(file)]||'application/octet-stream';
  res.writeHead(200,{'content-type':mime,'x-content-type-options':'nosniff','content-security-policy':"default-src 'self'; img-src 'self' data: https://telegram.org; style-src 'self' 'unsafe-inline'; script-src 'self' https://telegram.org; connect-src 'self'; font-src 'self'; frame-ancestors 'self' https://web.telegram.org https://*.telegram.org; base-uri 'none'; form-action 'self'",'referrer-policy':'no-referrer','permissions-policy':'camera=(self), microphone=(), geolocation=()'});fs.createReadStream(file).pipe(res)
 }
-async function api(req,res,url){const u=actorOf(req),m=req.method,p=url.pathname;
+const tgEsc=s=>String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const formatTgDate=iso=>{try{return new Date(iso).toLocaleString('uz-UZ',{timeZone:'Asia/Tashkent',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})}catch{return String(iso||'').slice(0,16)}};
+async function sendTgApi(token,method,payload){
+  try{
+    await fetch(`https://api.telegram.org/bot${token}/${method}`,{
+      method:'POST',
+      headers:{'content-type':'application/json'},
+      body:JSON.stringify(payload)
+    });
+  }catch(err){console.error('[MedX Telegram]',err.message)}
+}
+function recordBotUser(from,chatId,isStart){
+  const cid=String(chatId);
+  const existing=get('SELECT chat_id,starts_count FROM bot_users WHERE chat_id=?',cid);
+  const first=text(from?.first_name||'',100);
+  const last=text(from?.last_name||'',100);
+  const username=text(from?.username||'',100);
+  const lang=text(from?.language_code||'',16);
+  const ts=now();
+  if(!existing){
+    run('INSERT INTO bot_users VALUES(?,?,?,?,?,?,?,?)',cid,first,last,username,lang,ts,ts,1);
+    return {isNew:true};
+  }
+  run('UPDATE bot_users SET first_name=?,last_name=?,username=?,language_code=?,last_seen_at=?,starts_count=starts_count+? WHERE chat_id=?',first,last,username,lang,ts,isStart?1:0,cid);
+  return {isNew:false};
+}
+function buildBotUsersMessages(){
+  const todayStr=days(now());
+  const rows=all('SELECT * FROM bot_users ORDER BY last_seen_at DESC LIMIT 200');
+  const total=get('SELECT COUNT(*) n FROM bot_users').n;
+  const todayCount=get('SELECT COUNT(*) n FROM bot_users WHERE substr(last_seen_at,1,10)=?',todayStr).n;
+  const header=`👥 <b>Bot foydalanuvchilari</b>\n\n📊 Jami /start bosganlar: <b>${total} ta</b>\n🟢 Bugun faol: <b>${todayCount} ta</b>\n`;
+  if(!rows.length)return [header+'\nHali hech kim /start bosmagan.'];
+  const lines=rows.map((r,idx)=>{
+    const fullName=tgEsc([r.first_name,r.last_name].filter(Boolean).join(' ')||'Nomsiz foydalanuvchi');
+    const uname=r.username?` (@${tgEsc(r.username)})`:'';
+    return `${idx+1}. <b>${fullName}</b>${uname}\n   ID: <code>${tgEsc(r.chat_id)}</code> · /start: ${r.starts_count}x · ${tgEsc(formatTgDate(r.last_seen_at))}`;
+  });
+  const chunks=[];
+  let current=header+'\n';
+  for(const line of lines){
+    if((current+line+'\n\n').length>3800){
+      chunks.push(current.trim());
+      current='';
+    }
+    current+=line+'\n\n';
+  }
+  if(current.trim())chunks.push(current.trim());
+  return chunks;
+}
+async function handleTelegramWebhook(req,res){
+  const miniAppUrl=process.env.MINI_APP_URL||'https://medx-professional-web.vercel.app';
+  if(req.method==='GET')return output(res,200,{ok:true,mini_app_url:miniAppUrl},{'x-medx-readonly':'1'});
+  if(req.method!=='POST')return output(res,405,{error:'Method not allowed'},{'x-medx-readonly':'1'});
+  const expected=process.env.TELEGRAM_WEBHOOK_SECRET;
+  if(expected&&req.headers['x-telegram-bot-api-secret-token']!==expected)return output(res,403,{error:'Forbidden'},{'x-medx-readonly':'1'});
+  const token=process.env.TELEGRAM_BOT_TOKEN;
+  if(!token)return output(res,200,{ok:true,configured:false},{'x-medx-readonly':'1'});
+  const adminChatId=String(process.env.TELEGRAM_ADMIN_CHAT_ID||'').trim();
+  const update=await body(req).catch(()=>null);
+  if(!update)return output(res,200,{ok:true},{'x-medx-readonly':'1'});
+
+  const cb=update.callback_query;
+  if(cb?.id){
+    const cbChatId=String(cb.message?.chat?.id||cb.from?.id||'');
+    await sendTgApi(token,'answerCallbackQuery',{callback_query_id:cb.id});
+    if(cb.data==='bot_users'&&adminChatId&&cbChatId===adminChatId){
+      const msgs=buildBotUsersMessages();
+      for(let i=0;i<msgs.length;i++){
+        await sendTgApi(token,'sendMessage',{
+          chat_id:cbChatId,
+          text:msgs[i],
+          parse_mode:'HTML',
+          ...(i===msgs.length-1?{reply_markup:{inline_keyboard:[[{text:'🏥 MedX ni ochish',web_app:{url:miniAppUrl}}]]}}:{})
+        });
+      }
+    }
+    return output(res,200,{ok:true},{'x-medx-readonly':'1'});
+  }
+
+  const msg=update.message;
+  const chatId=msg?.chat?.id;
+  if(!chatId)return output(res,200,{ok:true},{'x-medx-readonly':'1'});
+  const rawText=String(msg?.text||'').trim();
+  const cmd=rawText.split(/\s+/)[0].split('@')[0].toLowerCase();
+  const isOwner=Boolean(adminChatId&&String(chatId)===adminChatId);
+
+  if(cmd==='/users'||cmd==='/stats'){
+    if(!isOwner){
+      await sendTgApi(token,'sendMessage',{chat_id:chatId,text:'Bu buyruq faqat mas’ul boshqaruv hisobi uchun ochiq.'});
+      return output(res,200,{ok:true},{'x-medx-readonly':'1'});
+    }
+    const msgs=buildBotUsersMessages();
+    for(let i=0;i<msgs.length;i++){
+      await sendTgApi(token,'sendMessage',{
+        chat_id:chatId,
+        text:msgs[i],
+        parse_mode:'HTML',
+        ...(i===msgs.length-1?{reply_markup:{inline_keyboard:[[{text:'🏥 MedX ni ochish',web_app:{url:miniAppUrl}}]]}}:{})
+      });
+    }
+    return output(res,200,{ok:true},{'x-medx-readonly':'1'});
+  }
+
+  const isStart=cmd==='/start';
+  let dbChanged=false;
+  if(msg.chat.type==='private'){
+    const rec=recordBotUser(msg.from,chatId,isStart);
+    dbChanged=true;
+    if(rec.isNew&&adminChatId&&!isOwner){
+      const fullName=tgEsc([msg.from?.first_name,msg.from?.last_name].filter(Boolean).join(' ')||'Nomsiz');
+      const uname=msg.from?.username?` (@${tgEsc(msg.from.username)})`:'';
+      const total=get('SELECT COUNT(*) n FROM bot_users').n;
+      await sendTgApi(token,'sendMessage',{
+        chat_id:adminChatId,
+        text:`🆕 <b>Yangi bot foydalanuvchisi!</b>\n\n👤 ${fullName}${uname}\nID: <code>${tgEsc(chatId)}</code>\n📊 Jami: <b>${total} ta</b>`,
+        parse_mode:'HTML'
+      });
+    }
+  }
+
+  if(isStart||cmd==='/help'||cmd==='/app'){
+    const name=msg?.from?.first_name?`, ${msg.from.first_name}`:'';
+    const keyboard=[[{text:'🏥 MedX ni ochish',web_app:{url:miniAppUrl}}]];
+    if(isOwner)keyboard.push([{text:'👥 Foydalanuvchilar',callback_data:'bot_users'}]);
+    await sendTgApi(token,'sendMessage',{
+      chat_id:chatId,
+      text:`Assalomu alaykum${name}! 🏥\n\nMedX — shifokor, bemor, laboratoriya va dorixona uchun yagona tibbiy boshqaruv platformasi.\n\nIlovani ochish uchun quyidagi tugmani bosing 👇`,
+      reply_markup:{inline_keyboard:keyboard}
+    });
+  }
+  return output(res,200,{ok:true},dbChanged?{}:{'x-medx-readonly':'1'});
+}
+async function api(req,res,url){const m=req.method,p=url.pathname;
+ if(p==='/api/telegram')return handleTelegramWebhook(req,res);
+ const u=actorOf(req);
  if(['POST','PUT','PATCH','DELETE'].includes(m)){const origin=req.headers.origin;const host=req.headers.host;if(origin&&new URL(origin).host!==host)bad(403,'Cross-origin so‘rov bloklandi');must(req.headers['x-medx-request']==='1',403,'Tasdiqlanmagan so‘rov')}
  if(p==='/api/health'&&m==='GET')return output(res,200,{ok:true,version:'2.0.0'});
  if(p==='/api/config'&&m==='GET')return output(res,200,{ai_enabled:aiConfigured(),demo_enabled:process.env.MEDX_SEED_DEMO==='1'});
@@ -212,6 +349,7 @@ async function api(req,res,url){const u=actorOf(req),m=req.method,p=url.pathname
    return output(res,200,{ok:true,logout:true},{'set-cookie':'medx_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'});
  }
  if(p==='/api/users'&&m==='GET'){auth(u,['admin']);return output(res,200,{users:all('SELECT id,name,email,role,created_at FROM users ORDER BY created_at DESC').map(x=>({...x,name:displayUserName(x.name)}))})}
+ if(p==='/api/bot-users'&&m==='GET'){auth(u,['admin']);const todayStr=days(now());return output(res,200,{total:get('SELECT COUNT(*) n FROM bot_users').n,today:get('SELECT COUNT(*) n FROM bot_users WHERE substr(last_seen_at,1,10)=?',todayStr).n,users:all('SELECT * FROM bot_users ORDER BY last_seen_at DESC LIMIT 200')})}
  if(p==='/api/audit'&&m==='GET'){auth(u,['admin']);return output(res,200,{audit:all('SELECT a.*,u.name actor_name FROM audit a LEFT JOIN users u ON u.id=a.actor_id ORDER BY a.created_at DESC LIMIT 150').map(x=>({...x,actor_name:displayUserName(x.actor_name)}))})}
  bad(404,'API topilmadi');
 }

@@ -71,7 +71,8 @@ export function createDurableHandler({store,secret,restore,snapshot,serve,onErro
         await finished;
         const result=response.toResponse();
         const mutation=['POST','PUT','PATCH','DELETE'].includes(String(req.method||'GET').toUpperCase());
-        if ((!stored||mutation)&&result.status<400) {
+        const readOnly=result.headers['x-medx-readonly']==='1';
+        if ((!stored||mutation)&&result.status<400&&!readOnly) {
           const data=encryptSnapshot(snapshot(),secret);
           try{await store.write(data,stored?.etag||null)}catch(err){
             const msg=String(err?.message||'');

@@ -110,8 +110,20 @@ CREATE TABLE IF NOT EXISTS audit (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS bot_users (
+  chat_id TEXT PRIMARY KEY,
+  first_name TEXT DEFAULT '',
+  last_name TEXT DEFAULT '',
+  username TEXT DEFAULT '',
+  language_code TEXT DEFAULT '',
+  first_seen_at TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL,
+  starts_count INTEGER NOT NULL DEFAULT 1
+);
+
 CREATE INDEX IF NOT EXISTS idx_patients_doctor ON patients(doctor_id);
 CREATE INDEX IF NOT EXISTS idx_labs_patient ON lab_tests(patient_id);
 CREATE INDEX IF NOT EXISTS idx_rx_patient ON prescriptions(patient_id);
 CREATE INDEX IF NOT EXISTS idx_reminders_patient ON reminders(patient_id);
 CREATE INDEX IF NOT EXISTS idx_audit_date ON audit(created_at);
+CREATE INDEX IF NOT EXISTS idx_bot_users_seen ON bot_users(last_seen_at);
