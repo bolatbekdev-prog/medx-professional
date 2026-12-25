@@ -60,16 +60,36 @@ export async function generateAiSummary({question, mode, report}) {
   const kill = setTimeout(() => controller.abort(), 25000);
   try {
     if (process.env.GEMINI_API_KEY) {
-      const model = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
-      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-        method:'POST', signal: controller.signal, headers:{'content-type':'application/json','x-goog-api-key':process.env.GEMINI_API_KEY},
-        body:JSON.stringify({systemInstruction:{parts:[{text:systemPrompt}]},contents:[{role:'user',parts:[{text:prompt}]}],
-          generationConfig:{temperature:0.15,maxOutputTokens:1200}})});
-      if (!response.ok) throw new Error(`Gemini API xatosi (${response.status}). Model va API kalitni tekshiring.`);
-      const data = await response.json();
-      const answer = data.candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('\n').trim();
-      if (!answer) throw new Error('AI javob qaytarmadi. Modelning xavfsizlik cheklovlari yoki token limitini tekshiring.');
-      return {answer, provider:'Gemini', model};
+      const configured = clean(process.env.GEMINI_MODEL);
+      const candidates = [...new Set([
+        configured,
+        'gemini-2.5-flash',
+        'gemini-3.5-flash-lite',
+        'gemini-3.1-flash-lite',
+        'gemini-3.8-flash',
+      ].filter(Boolean))];
+      let lastError = null;
+      for (const model of candidates) {
+        const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+          method:'POST', signal: controller.signal, headers:{'content-type':'application/json','x-goog-api-key':process.env.GEMINI_API_KEY},
+          body:JSON.stringify({systemInstruction:{parts:[{text:systemPrompt}]},contents:[{role:'user',parts:[{text:prompt}]}],
+            generationConfig:{temperature:0.15,maxOutputTokens:1200}})});
+        if (!response.ok) {
+          lastError = new Error(response.status === 503 || response.status === 429
+            ? `AI xizmati vaqtincha band (${response.status}). Bir ozdan so‘ng qayta urinib ko‘ring.`
+            : `Gemini API xatosi (${response.status}). Model va API kalitni tekshiring.`);
+          if ([404, 429, 500, 502, 503, 504].includes(response.status)) continue;
+          throw lastError;
+        }
+        const data = await response.json();
+        const answer = data.candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('\n').trim();
+        if (!answer) {
+          lastError = new Error('AI javob qaytarmadi. Savolni qisqaroq yoki aniqroq yozib qayta urinib ko‘ring.');
+          continue;
+        }
+        return {answer, provider:'Gemini', model};
+      }
+      throw lastError || new Error('AI xizmati vaqtincha mavjud emas.');
     }
     if (process.env.OPENAI_API_KEY) {
       const model = process.env.OPENAI_MODEL || 'gpt-4.1-mini';
